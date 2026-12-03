@@ -1,0 +1,11 @@
+name: who_asked_that
+description: WHO ASKED THAT? - Armaan's Birthday Special
+publish_to: none
+version: 1.0.0+1
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+flutter:
+  uses-material-design: true
