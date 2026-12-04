@@ -10,6 +10,12 @@ import 'crossword.dart';
 const yellow = Color(0xFFFFD43B), red = Color(0xFFE2434B), green = Color(0xFF1FC47A), greenD = Color(0xFF0E8F55);
 const violet = Color(0xFF2B1D8A), keyC = Color(0xFF6A2DD6), keyD = Color(0xFF3F1699), ink = Color(0xFF3A1A8C);
 final _photo = base64Decode(kPhotoB64);
+
+// OPTIONAL: real X (Twitter) handles used for tagging in the final summary.
+// Format: 'NAME_IN_CAPITALS': '@handle'. Names not listed are shown as plain names.
+const Map<String, String> kHandles = {
+  // 'NIKHIL': '@handle',
+};
 const cream = Color(0xFFFFE9DC), creamD = Color(0xFFE79B86), gold = Color(0xFFFFC94D), cyan = Color(0xFF5DF2FF);
 
 void main() {
