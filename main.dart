@@ -9,14 +9,21 @@ import 'crossword.dart';
 
 const yellow = Color(0xFFFFD43B), red = Color(0xFFE2434B), green = Color(0xFF1FC47A), greenD = Color(0xFF0E8F55);
 const violet = Color(0xFF2B1D8A), keyC = Color(0xFF6A2DD6), keyD = Color(0xFF3F1699), ink = Color(0xFF3A1A8C);
+const cream = Color(0xFFFFE9DC), creamD = Color(0xFFE79B86), gold = Color(0xFFFFC94D), cyan = Color(0xFF5DF2FF);
+const blue = Color(0xFF3C9DF0), blueD = Color(0xFF1F6FBF), pink = Color(0xFFFF8BD8);
 final _photo = base64Decode(kPhotoB64);
 
-// OPTIONAL: real X (Twitter) handles used for tagging in the final summary.
+// ---- Score rules (easy to change) ----
+const int kCorrectGems = 100; // gems for every correct name
+const int kWrongPenalty = 10; // gems lost for every wrong answer
+const int kHintCost = 25; // gems lost when a hint is used
+const int kMaxHints = 5; // hints in the whole game
+
+// OPTIONAL: real X (Twitter) handles used for tagging in the final journey.
 // Format: 'NAME_IN_CAPITALS': '@handle'. Names not listed are shown as plain names.
 const Map<String, String> kHandles = {
   // 'NIKHIL': '@handle',
 };
-const cream = Color(0xFFFFE9DC), creamD = Color(0xFFE79B86), gold = Color(0xFFFFC94D), cyan = Color(0xFF5DF2FF);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,8 +39,18 @@ void main() {
 class P {
   double x, y, vx, vy, r, v, h;
   int l = 90;
-  bool amb;
-  P({required this.amb, required this.x, required this.y, this.vx = 0, this.vy = 0, required this.r, this.v = 0, this.h = 0});
+  bool amb, spark;
+  P({required this.amb, this.spark = false, required this.x, required this.y, this.vx = 0, this.vy = 0, required this.r, this.v = 0, this.h = 0});
+}
+
+class HintLog {
+  final int ask; // question Armaan had to answer to unlock the hint
+  String gave = ''; // the answer he typed
+  int tries = 0; // wrong tries while unlocking
+  bool gaveUp = false; // true if he could not answer and gave the hint up
+  int reveal = -1; // question that received the hint letter
+  String letters = ''; // revealed letters
+  HintLog(this.ask);
 }
 
 class Fx extends CustomPainter {
@@ -46,6 +63,11 @@ class Fx extends CustomPainter {
         p.y -= p.v;
         if (p.y < 0) p.y = s.height;
         c.drawCircle(Offset(p.x % s.width, p.y), p.r, Paint()..color = Colors.white.withOpacity(.25));
+      } else if (p.spark) {
+        p.x += p.vx; p.y += p.vy; p.vy += .06; p.vx *= .985; p.l--;
+        final f = (p.l / 90).clamp(0.0, 1.0).toDouble();
+        final col = HSLColor.fromAHSL(f, p.h % 360, 1, .65).toColor();
+        c.drawCircle(Offset(p.x, p.y), p.r * (.3 + f * .7), Paint()..color = col);
       } else {
         p.x += p.vx; p.y += p.vy; p.vy += .15; p.l--;
         final col = HSLColor.fromAHSL((p.l / 90).clamp(0, 1).toDouble(), p.h, .9, .6).toColor();
@@ -63,8 +85,10 @@ class CakePainter extends CustomPainter {
   CakePainter(this.a) : super(repaint: a);
 
   void tier(Canvas c, Rect r, List<Color> cols) {
-    c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(r.height * .14)),
-        Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: cols).createShader(r));
+    final rr = RRect.fromRectAndRadius(r, Radius.circular(r.height * .12));
+    c.drawRRect(rr, Paint()..shader = LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: [cols[1], cols[0], cols[0], cols[1]], stops: const [0, .3, .65, 1]).createShader(r));
+    c.drawRRect(rr, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withOpacity(.16), Colors.transparent, Colors.black.withOpacity(.18)]).createShader(r));
+    c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(r.left + r.width * .08, r.top + r.height * .3, r.width * .04, r.height * .55), const Radius.circular(4)), Paint()..color = Colors.white.withOpacity(.22));
     const n = 6;
     final dw = r.width / n;
     final p = Path()..moveTo(r.left, r.top - r.height * .05)..lineTo(r.right, r.top - r.height * .05);
@@ -77,25 +101,37 @@ class CakePainter extends CustomPainter {
     p.close();
     c.drawShadow(p, Colors.black38, 3, false);
     c.drawPath(p, Paint()..color = Colors.white);
+    c.drawOval(Rect.fromLTWH(r.left, r.top - r.height * .14, r.width, r.height * .2), Paint()..color = const Color(0xFFFFF6F2));
+    for (var i = 0; i < 7; i++) {
+      final x = r.left + r.width * (.07 + i * .143), y = r.top - r.height * .02;
+      c.drawCircle(Offset(x, y), r.width * .034, Paint()..shader = RadialGradient(center: const Alignment(-.4, -.4), colors: const [Colors.white, Color(0xFFFFDDE8)]).createShader(Rect.fromCircle(center: Offset(x, y), radius: r.width * .034)));
+    }
   }
 
   @override
   void paint(Canvas c, Size s) {
     final w = s.width, h = s.height, t = a.value;
-    c.drawOval(Rect.fromLTWH(w * .02, h * .84, w * .96, h * .15), Paint()..color = const Color(0xFFCFC8F0));
-    c.drawOval(Rect.fromLTWH(w * .06, h * .83, w * .88, h * .13), Paint()..color = Colors.white);
+    c.drawOval(Rect.fromLTWH(w * .0, h * .84, w * 1.0, h * .16), Paint()..color = Colors.black26..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    c.drawOval(Rect.fromLTWH(w * .02, h * .83, w * .96, h * .15), Paint()..color = const Color(0xFFCFC8F0));
+    c.drawOval(Rect.fromLTWH(w * .06, h * .82, w * .88, h * .13), Paint()..shader = const LinearGradient(colors: [Color(0xFFEDEBFA), Colors.white, Color(0xFFEDEBFA)]).createShader(Rect.fromLTWH(w * .06, h * .82, w * .88, h * .13)));
     final low = Rect.fromLTWH(w * .12, h * .50, w * .76, h * .35);
-    tier(c, low, const [Color(0xFFFF8FB8), Color(0xFFD93A76)]);
+    tier(c, low, const [Color(0xFFFF8FB8), Color(0xFFC72F69)]);
     final rnd = Random(3);
     for (var i = 0; i < 18; i++) {
-      final x = low.left + rnd.nextDouble() * low.width, y = low.top + low.height * (.45 + rnd.nextDouble() * .45);
+      final x = low.left + rnd.nextDouble() * low.width, y = low.top + low.height * (.62 + rnd.nextDouble() * .3);
       c.drawLine(Offset(x, y), Offset(x + 5, y + 2), Paint()..color = [Colors.white, gold, cyan, const Color(0xFF9B5CFF)][i % 4]..strokeWidth = 3..strokeCap = StrokeCap.round);
     }
+    final tp = TextPainter(
+      text: TextSpan(text: 'Happy Birthday', style: TextStyle(color: Colors.white, fontSize: w * .072, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, shadows: const [Shadow(color: Colors.black26, offset: Offset(0, 1), blurRadius: 2)])),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(c, Offset(low.center.dx - tp.width / 2, low.top + low.height * .40));
     final up = Rect.fromLTWH(w * .26, h * .28, w * .48, h * .25);
-    tier(c, up, const [Color(0xFF8A5236), Color(0xFF4F2616)]);
+    tier(c, up, const [Color(0xFF8A5236), Color(0xFF3E1D10)]);
     for (var i = 0; i < 3; i++) {
       final x = up.left + up.width * (.22 + i * .28), base = up.top - 2, ch = h * .15;
       c.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - w * .02, base - ch, w * .04, ch), const Radius.circular(3)), Paint()..color = [const Color(0xFF5DF2FF), gold, const Color(0xFFFF8BD8)][i]);
+      c.drawRect(Rect.fromLTWH(x - w * .012, base - ch, w * .008, ch), Paint()..color = Colors.white38);
       final fl = sin(t * 6.283 * 3 + i * 2) * w * .008, fy = base - ch;
       c.drawCircle(Offset(x, fy - h * .035), w * .07, Paint()..color = const Color(0x55FFC94D)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9));
       final fp = Path()..moveTo(x + fl, fy - h * .085)..quadraticBezierTo(x + w * .035, fy - h * .025, x, fy)..quadraticBezierTo(x - w * .035, fy - h * .025, x + fl, fy - h * .085);
@@ -111,6 +147,57 @@ class CakePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(CakePainter o) => true;
+}
+
+class GiftPainter extends CustomPainter {
+  final Animation<double> a;
+  final Color body, ribbon;
+  GiftPainter(this.a, this.body, this.ribbon) : super(repaint: a);
+  @override
+  void paint(Canvas c, Size s) {
+    final w = s.width, h = s.height;
+    final bob = sin(a.value * 2 * pi) * h * .012;
+    final dark = Color.lerp(ribbon, Colors.black, .25) ?? ribbon;
+    final light = Color.lerp(body, Colors.white, .22) ?? body;
+    c.drawOval(Rect.fromLTWH(w * .08, h * .9, w * .84, h * .09), Paint()..color = Colors.black26..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+    final bodyR = Rect.fromLTWH(w * .12, h * .46 + bob, w * .76, h * .45);
+    c.drawRRect(RRect.fromRectAndRadius(bodyR, Radius.circular(w * .04)), Paint()..shader = LinearGradient(colors: [Color.lerp(body, Colors.black, .25) ?? body, body, Color.lerp(body, Colors.black, .2) ?? body]).createShader(bodyR));
+    final lidR = Rect.fromLTWH(w * .06, h * .34 + bob, w * .88, h * .16);
+    c.drawRRect(RRect.fromRectAndRadius(lidR, Radius.circular(w * .04)), Paint()..shader = LinearGradient(colors: [body, light, body]).createShader(lidR));
+    c.drawRect(Rect.fromLTWH(w * .44, h * .34 + bob, w * .12, h * .57), Paint()..color = ribbon);
+    c.drawRect(Rect.fromLTWH(w * .44, h * .34 + bob, w * .035, h * .57), Paint()..color = Colors.white24);
+    c.drawRect(Rect.fromLTWH(w * .06, h * .405 + bob, w * .88, h * .035), Paint()..color = ribbon.withOpacity(.85));
+    final cx = w * .5, cy = h * .34 + bob, sw = sin(a.value * 2 * pi) * .05;
+    for (final sign in [-1.0, 1.0]) {
+      c.save();
+      c.translate(cx, cy);
+      c.rotate(sign * (.5 + sw));
+      final loop = Rect.fromCenter(center: Offset(sign * w * .13, -h * .06), width: w * .27, height: h * .16);
+      c.drawOval(loop, Paint()..color = ribbon);
+      c.drawOval(loop.deflate(w * .03), Paint()..color = dark);
+      c.restore();
+    }
+    c.drawCircle(Offset(cx, cy - h * .012), w * .055, Paint()..color = dark);
+    c.drawCircle(Offset(cx - w * .012, cy - h * .024), w * .015, Paint()..color = Colors.white54);
+  }
+  @override
+  bool shouldRepaint(GiftPainter o) => true;
+}
+
+class BuntingPainter extends CustomPainter {
+  static const cols = [Color(0xFFFF5C8A), Color(0xFFFFC94D), Color(0xFF5DF2FF), Color(0xFF9B5CFF), Color(0xFF3EE0A0)];
+  @override
+  void paint(Canvas c, Size s) {
+    final path = Path()..moveTo(0, 0)..quadraticBezierTo(s.width / 2, 20, s.width, 0);
+    c.drawPath(path, Paint()..color = Colors.white54..style = PaintingStyle.stroke..strokeWidth = 1.5);
+    const n = 12;
+    for (var i = 0; i < n; i++) {
+      final t = (i + .5) / n, x = s.width * t, y = 20 * t * (1 - t) * 2;
+      c.drawPath(Path()..moveTo(x - 9, y)..lineTo(x + 9, y)..lineTo(x, y + 16)..close(), Paint()..color = cols[i % cols.length]);
+    }
+  }
+  @override
+  bool shouldRepaint(BuntingPainter o) => false;
 }
 
 class BalloonPainter extends CustomPainter {
@@ -151,6 +238,35 @@ class RaysPainter extends CustomPainter {
   bool shouldRepaint(RaysPainter o) => true;
 }
 
+/// Fades + slides + scales its child in after [ms] milliseconds (element-by-element reveal).
+class Reveal extends StatefulWidget {
+  final int ms;
+  final Widget child;
+  const Reveal({super.key, required this.ms, required this.child});
+  @override
+  State<Reveal> createState() => _RevealState();
+}
+
+class _RevealState extends State<Reveal> {
+  bool on = false;
+  Timer? t;
+  @override
+  void initState() {
+    super.initState();
+    t = Timer(Duration(milliseconds: widget.ms), () { if (mounted) setState(() => on = true); });
+  }
+  @override
+  void dispose() { t?.cancel(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) => AnimatedOpacity(
+        opacity: on ? 1 : 0, duration: const Duration(milliseconds: 500), curve: Curves.easeOut,
+        child: AnimatedSlide(
+          offset: on ? Offset.zero : const Offset(0, .2), duration: const Duration(milliseconds: 550), curve: Curves.easeOutCubic,
+          child: AnimatedScale(scale: on ? 1 : .92, duration: const Duration(milliseconds: 550), curve: Curves.easeOutBack, child: on ? widget.child : const SizedBox.shrink()),
+        ),
+      );
+}
+
 class Home extends StatefulWidget {
   const Home({super.key});
   @override
@@ -162,27 +278,37 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   late final AnimationController bc = AnimationController(vsync: this, duration: const Duration(seconds: 24))..repeat();
   final ps = <P>[];
   final done = <int>{};
+  final hintLetters = <int, int>{};
+  final hintLogs = <HintLog>[];
+  HintLog? pending;
+  HintLog? award;
   late Cw cw;
-  int s = 0, idx = 0, gems = 0, hintsLeft = 5, shake = 0, gainKey = 0;
+  int s = 0, idx = 0, gems = 0, hintsLeft = kMaxHints, shake = 0, gainKey = 0;
+  int wrongTotal = 0, bestStreak = 0, challengeIdx = -1, jp = 0, streak = 0;
   String cur = '', msg = '';
-  final hinted = <int>[];
   Timer? tm;
-  int streak = 0;
-  bool wrong = false;
+  bool wrong = false, lock = false;
   String? pk;
+  final sw = Stopwatch();
   double get k => (MediaQuery.of(context).size.width / 400).clamp(1.0, 1.6).toDouble();
-  bool lock = false;
 
   String cap(String n) => n[0] + n.substring(1).toLowerCase();
   String tagOf(int i) => kHandles[kData[i][0]] ?? cap(kData[i][0]);
+  int pre(int i) => hintLetters[i] ?? 0;
+  String mmss(Duration d) => '${d.inMinutes.toString().padLeft(2, '0')}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+
+  void resetCur() {
+    if (done.contains(idx)) { cur = ''; return; }
+    cur = kData[idx][0].substring(0, pre(idx));
+  }
 
   String get rules =>
       '1. Each of the ${kData.length} questions was sent by one of your friends. The answer is the NAME of the friend who asked it - not the answer to the question.\n\n'
       '2. Answer in any order: tap a number, tap a tile in the grid, or use the arrows.\n\n'
       '3. Type the name. It is checked automatically when all letters are filled.\n\n'
-      '4. You have only 5 hints in the whole game. Tap Hint and the game picks a RANDOM unsolved question and reveals its answer (the friend’s name). That question cannot be picked again.\n\n'
-      '5. When the game ends you get a summary with your score and the questions you took hints for. Screenshot it and paste it in the birthday tweet, tagging those friends.\n\n'
-      '6. Every name you guess yourself gives you 100 💎. Hint answers give 0.';
+      '4. You get only $kMaxHints hints in the whole game. Tap Hint and the game picks a random question for you. Answer that question correctly and one letter of another question is revealed as your hint. Can’t answer it? You can give up, but that hint is lost.\n\n'
+      '5. Every correct name gives you $kCorrectGems 💎. A wrong answer costs $kWrongPenalty 💎 and a hint costs $kHintCost 💎.\n\n'
+      '6. At the end you get your Journey: score, wrong answers, hints used and which questions they were for. Screenshot the pages and post them on X by quoting the @HBDARMAAN puzzle post, tagging your friends.';
 
   void showRules() => showDialog(
         context: context,
@@ -190,6 +316,41 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
           backgroundColor: violet,
           title: const Text('Game Rules', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
           content: SingleChildScrollView(child: Text(rules, style: const TextStyle(height: 1.4))),
+          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+        ),
+      );
+
+  void showHintIntro(int q) => showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: violet,
+          title: const Text('💡 Hint Challenge', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            gift(90, red, gold),
+            const SizedBox(height: 8),
+            Text('Question ${q + 1} has been selected for you.\n\nAnswer it correctly - as soon as you do, one letter of another question will be revealed as your hint!\n\nDon’t know it? You can give up - but this hint will be lost.', textAlign: TextAlign.center, style: const TextStyle(height: 1.4)),
+          ]),
+          actions: [
+            TextButton(onPressed: () { Navigator.pop(context); giveUpHint(); }, child: const Text('GIVE UP HINT')),
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text("LET'S GO")),
+          ],
+        ),
+      );
+
+  void showHintReveal(HintLog l) => showDialog(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: violet,
+          title: const Text('🎁 Hint unlocked!', style: TextStyle(color: gold, fontWeight: FontWeight.w900)),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            gift(90, blue, pink),
+            const SizedBox(height: 8),
+            Text('Question ${l.reveal + 1}: the name starts with', textAlign: TextAlign.center, style: const TextStyle(height: 1.4)),
+            const SizedBox(height: 6),
+            outlined(l.letters, size: 44),
+            const SizedBox(height: 6),
+            Text(kData[l.reveal][1], textAlign: TextAlign.center, style: const TextStyle(fontSize: 13, color: Colors.white70)),
+          ]),
           actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
         ),
       );
@@ -214,16 +375,42 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     }
   }
 
+  void firework(double x, double y) {
+    final r = Random(), hue = r.nextDouble() * 360;
+    for (var i = 0; i < 70; i++) {
+      final a = 2 * pi * i / 70, sp = r.nextDouble() * 4 + 2.5;
+      ps.add(P(amb: false, spark: true, x: x, y: y, vx: cos(a) * sp, vy: sin(a) * sp, r: 4, h: hue + r.nextDouble() * 40));
+    }
+  }
+
+  void fireworks() {
+    final sz = MediaQuery.of(context).size, r = Random();
+    for (var i = 0; i < 6; i++) {
+      Future.delayed(Duration(milliseconds: i * 420), () {
+        if (mounted) firework(sz.width * (.15 + r.nextDouble() * .7), sz.height * (.1 + r.nextDouble() * .35));
+      });
+    }
+  }
+
   void start() {
     Cw? g;
     var seed = 7;
     do { g = buildCw(kData.map((e) => e[0]).toList(), seed++); } while (g == null && seed < 3000);
     cw = g!;
-    idx = 0; gems = 0; hintsLeft = 5; gainKey = 0; tm?.cancel(); hinted.clear(); streak = 0; wrong = false; done.clear(); cur = ''; msg = ''; lock = false;
+    tm?.cancel(); done.clear(); hintLetters.clear(); hintLogs.clear(); pending = null; award = null;
+    idx = 0; gems = 0; hintsLeft = kMaxHints; gainKey = 0; streak = 0; bestStreak = 0; wrongTotal = 0; challengeIdx = -1; jp = 0;
+    wrong = false; cur = ''; msg = ''; lock = false;
+    sw..reset()..start();
     setState(() => s = 3);
   }
 
   void go(int n) { HapticFeedback.selectionClick(); setState(() => s = n); }
+
+  void celebrate() {
+    go(5);
+    burst();
+    fireworks();
+  }
 
   int nextOpen(int from, int dir) {
     for (var k = 1; k <= kData.length; k++) {
@@ -238,8 +425,12 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
 
   void select(int i) {
     if (lock || i == idx) return;
+    if (challengeIdx >= 0 && i != challengeIdx) {
+      setState(() => msg = 'Answer Q${challengeIdx + 1} first - or tap the 🔒 button to give up the hint');
+      return;
+    }
     HapticFeedback.selectionClick();
-    setState(() { idx = i; cur = ''; msg = hinted.contains(i) ? 'Revealed by hint 💡' : done.contains(i) ? 'Already solved ✅' : ''; });
+    setState(() { idx = i; resetCur(); msg = done.contains(i) ? 'Already solved ✅' : ''; });
   }
 
   void tapCell(String k) {
@@ -251,7 +442,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   void key(String k) {
     if (lock || done.contains(idx)) return;
     final a = kData[idx][0];
-    if (k == '⌫') { if (cur.isNotEmpty) cur = cur.substring(0, cur.length - 1); }
+    if (k == '⌫') { if (cur.length > pre(idx)) cur = cur.substring(0, cur.length - 1); }
     else if (cur.length < a.length) { cur += k; }
     HapticFeedback.selectionClick();
     SystemSound.play(SystemSoundType.click);
@@ -259,39 +450,70 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     if (cur.length == a.length) check();
   }
 
-  void finishWord(bool byHint) {
+  void finishWord() {
     done.add(idx);
-    if (!byHint) { gems += 100; gainKey++; }
+    gems += kCorrectGems; gainKey++;
     lock = true;
-    Future.delayed(Duration(milliseconds: byHint ? 2400 : 1000), () {
+    Future.delayed(const Duration(milliseconds: 1100), () {
       if (!mounted) return;
+      final aw = award;
+      award = null;
+      final over = done.length >= kData.length;
       setState(() {
-        lock = false; cur = ''; msg = '';
-        if (done.length >= kData.length) { s = 4; burst(); } else { idx = nextOpen(idx, 1); }
+        lock = false; msg = '';
+        if (over) {
+          s = 4; jp = 0; sw.stop(); burst();
+        } else {
+          idx = aw != null ? aw.reveal : nextOpen(idx, 1);
+          resetCur();
+        }
       });
+      if (aw != null && !over) showHintReveal(aw);
     });
+  }
+
+  void grantHint() {
+    final log = pending;
+    if (log == null) return;
+    log.gave = cur;
+    final pool = [for (var i = 0; i < kData.length; i++) if (!done.contains(i) && i != idx) i];
+    challengeIdx = -1; pending = null;
+    if (pool.isEmpty) return;
+    final b = pool[Random().nextInt(pool.length)];
+    final n = min(kData[b][0].length - 1, pre(b) + 1);
+    hintLetters[b] = n;
+    log.reveal = b; log.letters = kData[b][0].substring(0, n);
+    hintLogs.add(log);
+    award = log;
   }
 
   void check() {
     if (cur == kData[idx][0]) {
-      msg = 'Correct! 🎉'; streak++;
-      HapticFeedback.heavyImpact(); burst(); finishWord(false);
+      msg = 'Correct! 🎉'; streak++; bestStreak = max(bestStreak, streak);
+      HapticFeedback.heavyImpact(); burst();
+      if (challengeIdx == idx) grantHint();
+      finishWord();
     } else {
-      shake++; wrong = true; streak = 0; msg = 'Nope - think about who would ask that 🤔';
+      shake++; wrong = true; streak = 0; wrongTotal++;
+      gems = max(0, gems - kWrongPenalty);
+      if (challengeIdx == idx) pending?.tries++;
+      msg = 'Nope - think about who would ask that 🤔 (-$kWrongPenalty 💎)';
       HapticFeedback.vibrate();
-      Future.delayed(const Duration(milliseconds: 700), () { if (mounted) setState(() { wrong = false; if (!lock) cur = ''; }); });
+      Future.delayed(const Duration(milliseconds: 700), () { if (mounted) setState(() { wrong = false; if (!lock) resetCur(); }); });
     }
     setState(() {});
   }
 
   void hint() {
     if (lock) return;
+    if (challengeIdx >= 0) { showHintIntro(challengeIdx); return; }
     if (hintsLeft <= 0) { setState(() => msg = 'No hints left!'); return; }
     final pool = [for (var i = 0; i < kData.length; i++) if (!done.contains(i)) i];
-    if (pool.isEmpty) return;
+    if (pool.length < 2) { setState(() => msg = 'Hints need at least 2 unsolved questions'); return; }
     final r = Random();
     final target = pool[r.nextInt(pool.length)];
-    hintsLeft--; lock = true; cur = ''; msg = 'Picking a question for your hint... 🎲';
+    hintsLeft--; gems = max(0, gems - kHintCost);
+    lock = true; cur = ''; msg = 'Picking a question for your hint... 🎲';
     HapticFeedback.mediumImpact();
     var n = 0;
     tm?.cancel();
@@ -305,15 +527,48 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
         t.cancel();
         HapticFeedback.heavyImpact();
         setState(() {
-          idx = target; cur = kData[target][0]; hinted.add(target);
-          msg = 'Hint 💡 This one was ${cap(kData[target][0])}!';
-          finishWord(true);
+          idx = target; resetCur(); lock = false;
+          challengeIdx = target; pending = HintLog(target);
+          msg = '💡 Answer this question to unlock your hint!';
         });
+        showHintIntro(target);
       }
     });
     setState(() {});
   }
 
+  void giveUpHint() {
+    final log = pending;
+    if (log == null) return;
+    log.gaveUp = true;
+    hintLogs.add(log);
+    pending = null; challengeIdx = -1; award = null;
+    setState(() { msg = 'Hint given up - it is lost 😔'; resetCur(); });
+  }
+
+  List<String> hintTags() => hintLogs.where((l) => l.reveal >= 0).map((l) => tagOf(l.reveal)).toSet().toList();
+
+  String tweetText() {
+    final b = StringBuffer()
+      ..writeln('I finished the WHO ASKED THAT? birthday puzzle 🎂🎉')
+      ..writeln('💎 $gems/${kData.length * kCorrectGems} · ❌ $wrongTotal wrong · 💡 ${hintLogs.length}/$kMaxHints hints · ⏱ ${mmss(sw.elapsed)}');
+    if (hintLogs.isEmpty) {
+      b.writeln('No hints needed - I know my friends! 😎');
+    } else if (hintTags().isEmpty) {
+      b.writeln('Tried hints but could not unlock them 😅');
+    } else {
+      b.writeln('Needed hints for: ${hintTags().join(' ')}');
+    }
+    b.write('#WhoAskedThat #HBDArmaan');
+    return b.toString();
+  }
+
+  void copyTweet() {
+    Clipboard.setData(ClipboardData(text: tweetText()));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Tweet text copied! 📋')));
+  }
+
+  // ---------- reusable bits ----------
   Widget avatar(double size, {double ring = 5}) => Container(
         width: size, height: size, padding: EdgeInsets.all(ring),
         decoration: BoxDecoration(
@@ -326,18 +581,19 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
 
   Widget cake(double size) => SizedBox(width: size, height: size, child: CustomPaint(painter: CakePainter(ac)));
 
+  Widget gift(double size, Color body, Color ribbon) => SizedBox(width: size, height: size, child: CustomPaint(painter: GiftPainter(ac, body, ribbon)));
+
   Widget toast() => gainKey == 0
       ? const SizedBox.shrink()
       : Positioned.fill(
           child: IgnorePointer(
             child: TweenAnimationBuilder<double>(
               key: ValueKey(gainKey), tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 1100),
-              builder: (c, v, _) => Opacity(opacity: (1 - v).clamp(0.0, 1.0).toDouble(), child: Transform.translate(offset: Offset(0, -90 * v), child: Center(child: outlined(streak >= 2 ? '+100 💎\n🔥 $streak in a row!' : '+100 💎', size: 38)))),
+              builder: (c, v, _) => Opacity(opacity: (1 - v).clamp(0.0, 1.0).toDouble(), child: Transform.translate(offset: Offset(0, -90 * v), child: Center(child: outlined(streak >= 2 ? '+$kCorrectGems 💎\n🔥 $streak in a row!' : '+$kCorrectGems 💎', size: 38)))),
             ),
           ),
         );
 
-  // ---------- reusable bits ----------
   Widget outlined(String t, {double size = 38, Color fill = yellow}) {
     final st = TextStyle(fontSize: size, fontWeight: FontWeight.w900, height: 1.05);
     return Stack(alignment: Alignment.center, children: [
@@ -388,30 +644,249 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
         ),
       );
 
+  Widget giftRow(double sz) => Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+        gift(sz * .58, red, gold),
+        const SizedBox(width: 4),
+        cake(sz),
+        const SizedBox(width: 4),
+        gift(sz * .5, blue, pink),
+      ]);
+
+  Widget statRow(String e, String label, Widget value) => Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(color: violet, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFF5B49D6), width: 2), boxShadow: const [BoxShadow(color: Colors.black38, offset: Offset(0, 4))]),
+        child: Row(children: [
+          Text(e, style: const TextStyle(fontSize: 26)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label, style: const TextStyle(fontSize: 15, color: Colors.white70))),
+          value,
+        ]),
+      );
+
+  Widget countUp(int v, String suffix) => TweenAnimationBuilder<int>(
+        tween: IntTween(begin: 0, end: v), duration: const Duration(milliseconds: 900),
+        builder: (c, x, _) => Text('$x$suffix', style: const TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900)),
+      );
+
+  Widget hintCard(int i) {
+    final l = hintLogs[i];
+    if (l.gaveUp) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Reveal(
+          ms: 400 + i * 2700,
+          child: card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Reveal(ms: 150, child: Text('💡 Hint ${i + 1} - given up', style: const TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.w900))),
+            const SizedBox(height: 8),
+            Reveal(ms: 650, child: Text('Armaan couldn’t answer Q${l.ask + 1}: ${kData[l.ask][1]}', style: const TextStyle(height: 1.3, fontSize: 14))),
+            const SizedBox(height: 6),
+            Reveal(ms: 1250, child: const Text('The hint was lost 😔', style: TextStyle(color: yellow, fontWeight: FontWeight.w800))),
+          ])),
+        ),
+      );
+    }
+    final tr = l.tries == 0 ? '' : '   (${l.tries} wrong attempt${l.tries == 1 ? "" : "s"} first)';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Reveal(
+        ms: 400 + i * 2700,
+        child: card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Reveal(ms: 150, child: Text('💡 Hint ${i + 1}', style: const TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.w900))),
+          const SizedBox(height: 8),
+          Reveal(
+            ms: 650,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('To unlock it, Armaan answered', style: TextStyle(color: Colors.white54, fontSize: 12)),
+              const SizedBox(height: 2),
+              Text('Q${l.ask + 1}. ${kData[l.ask][1]}', style: const TextStyle(height: 1.3, fontSize: 14)),
+            ]),
+          ),
+          const SizedBox(height: 6),
+          Reveal(ms: 1250, child: Text('Armaan’s answer: ${cap(l.gave)} ✅$tr', style: const TextStyle(color: yellow, fontWeight: FontWeight.w800))),
+          const SizedBox(height: 10),
+          Reveal(
+            ms: 1900,
+            child: Container(
+              width: double.infinity, padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: blue.withOpacity(.18), borderRadius: BorderRadius.circular(14), border: Border.all(color: blue.withOpacity(.6))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('🎁 Hint revealed for Q${l.reveal + 1}', style: const TextStyle(color: cyan, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 3),
+                Text(kData[l.reveal][1], style: const TextStyle(height: 1.3, fontSize: 13)),
+                const SizedBox(height: 4),
+                Text('Name starts with “${l.letters}” · Asked by ${cap(kData[l.reveal][0])}', style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+              ]),
+            ),
+          ),
+        ])),
+      ),
+    );
+  }
+
+  Widget journey() {
+    final total = kData.length * kCorrectGems;
+    final stars = gems >= total * .9 ? 3 : gems >= total * .7 ? 2 : 1;
+    final tags = hintTags();
+    List<Widget> kids;
+    if (jp == 0) {
+      kids = [
+        Reveal(ms: 0, child: avatar(110)),
+        const SizedBox(height: 10),
+        Reveal(ms: 450, child: outlined('YOUR JOURNEY', size: 34)),
+        const SizedBox(height: 8),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var i = 0; i < 3; i++) Reveal(ms: 1000 + i * 450, child: Icon(Icons.star_rounded, size: i == 1 ? 84.0 : 64.0, color: i < stars ? gold : Colors.white24)),
+        ]),
+        const SizedBox(height: 10),
+        Reveal(
+          ms: 2500,
+          child: card(Column(children: [
+            const Text('Final score', style: TextStyle(color: Colors.white60)),
+            TweenAnimationBuilder<int>(
+              tween: IntTween(begin: 0, end: gems), duration: const Duration(milliseconds: 1200),
+              builder: (c, v, _) => Text('💎 $v / $total', style: const TextStyle(color: gold, fontSize: 38, fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(height: 6),
+            Text(gems >= total * .9 ? 'Legend! You know your friends 👑' : gems >= total * .7 ? 'Not bad, Armaan! 😎' : 'Time to hang out more 😅', style: const TextStyle(color: Colors.white70)),
+          ])),
+        ),
+        const SizedBox(height: 14),
+        Reveal(ms: 3300, child: giftRow(120)),
+      ];
+    } else if (jp == 1) {
+      kids = [
+        Reveal(ms: 0, child: outlined('THE NUMBERS', size: 34)),
+        const SizedBox(height: 10),
+        Reveal(ms: 500, child: statRow('✅', 'Questions solved', countUp(done.length, ' / ${kData.length}'))),
+        Reveal(ms: 1150, child: statRow('❌', 'Wrong answers', countUp(wrongTotal, ''))),
+        Reveal(ms: 1800, child: statRow('💡', 'Hints used', countUp(hintLogs.length, ' / $kMaxHints'))),
+        Reveal(ms: 2450, child: statRow('🔥', 'Best streak', countUp(bestStreak, ''))),
+        Reveal(ms: 3100, child: statRow('⏱', 'Time taken', Text(mmss(sw.elapsed), style: const TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900)))),
+      ];
+    } else if (jp == 2) {
+      kids = [
+        Reveal(ms: 0, child: outlined('HINT JOURNEY', size: 34)),
+        const SizedBox(height: 10),
+        if (hintLogs.isEmpty) Reveal(ms: 600, child: card(const Text('No hints used - you knew every friend! 🏆', textAlign: TextAlign.center, style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 16)))),
+        for (var i = 0; i < hintLogs.length; i++) hintCard(i),
+      ];
+    } else {
+      kids = [
+        Reveal(ms: 0, child: outlined('SHARE IT!', size: 34)),
+        const SizedBox(height: 12),
+        Reveal(
+          ms: 500,
+          child: card(const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('📥 Download the images', style: TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 16)),
+            SizedBox(height: 4),
+            Text('Take a screenshot of every journey page (use BACK / NEXT to move between them).', style: TextStyle(color: Colors.white70, height: 1.35)),
+          ])),
+        ),
+        const SizedBox(height: 10),
+        Reveal(
+          ms: 1100,
+          child: card(const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('🐦 Post it on X', style: TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 16)),
+            SizedBox(height: 4),
+            Text('Quote the @HBDARMAAN puzzle post and attach your screenshots.', style: TextStyle(color: Colors.white70, height: 1.35)),
+          ])),
+        ),
+        const SizedBox(height: 10),
+        if (tags.isNotEmpty)
+          Reveal(
+            ms: 1700,
+            child: card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('🏷 Tag the friends you needed hints for', style: TextStyle(color: gold, fontWeight: FontWeight.w900, fontSize: 16)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final t in tags) Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), decoration: BoxDecoration(color: blue.withOpacity(.25), borderRadius: BorderRadius.circular(20), border: Border.all(color: blue)), child: Text(t, style: const TextStyle(fontWeight: FontWeight.w800))),
+              ]),
+            ])),
+          ),
+        const SizedBox(height: 10),
+        Reveal(
+          ms: 2300,
+          child: card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Tweet text', style: TextStyle(color: Colors.white54, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text(tweetText(), style: const TextStyle(height: 1.4, fontSize: 13.5)),
+          ])),
+        ),
+        const SizedBox(height: 14),
+        Reveal(ms: 2800, child: btn('📋 COPY TWEET TEXT', copyTweet, sec: true)),
+        const SizedBox(height: 14),
+        Reveal(ms: 3200, child: btn('🎁 SURPRISE', celebrate)),
+        const SizedBox(height: 14),
+        Reveal(ms: 3500, child: btn('PLAY AGAIN', start, sec: true)),
+      ];
+    }
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 620),
+          child: Column(children: [
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: SingleChildScrollView(key: ValueKey('jp$jp'), padding: const EdgeInsets.fromLTRB(20, 16, 20, 8), child: Column(children: kids)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+              child: Column(children: [
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  for (var i = 0; i < 4; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 250), margin: const EdgeInsets.symmetric(horizontal: 4), width: i == jp ? 24 : 8, height: 8,
+                      decoration: BoxDecoration(color: i == jp ? gold : Colors.white30, borderRadius: BorderRadius.circular(4)),
+                    ),
+                ]),
+                const SizedBox(height: 10),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  if (jp > 0) btn('◀ BACK', () => setState(() => jp--), sec: true) else const SizedBox(width: 90),
+                  if (jp < 3) btn('NEXT ▶', () => setState(() => jp++)) else const SizedBox(width: 90),
+                ]),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget screen() {
     switch (s) {
       case 0:
-        return center([
-          avatar(150 * k),
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 900), curve: Curves.elasticOut,
-            builder: (c, v, w) => Transform.scale(scale: v, child: w),
-            child: outlined('WHO ASKED\nTHAT?', size: 46 * k),
+        return Stack(children: [
+          center([
+            avatar(150 * k),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 900), curve: Curves.elasticOut,
+              builder: (c, v, w) => Transform.scale(scale: v, child: w),
+              child: outlined('WHO ASKED\nTHAT?', size: 46 * k),
+            ),
+            Text("ARMAAN'S BIRTHDAY SPECIAL", style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13 * k)),
+            Text('You know your friends. But do you know them well enough?', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 14 * k)),
+            giftRow(130 * k),
+            AnimatedBuilder(animation: ac, builder: (c, _) => Transform.scale(scale: 1 + .05 * sin(ac.value * 2 * pi), child: btn('PLAY', () => go(1)))),
+            const SizedBox(height: 24),
+          ]),
+          Positioned(
+            left: 0, right: 0, bottom: 14,
+            child: SafeArea(top: false, child: Text('Designed & Developed by Tahir', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12 * k, letterSpacing: 1.2, fontWeight: FontWeight.w600))),
           ),
-          Text("ARMAAN'S BIRTHDAY SPECIAL", style: TextStyle(color: gold, fontWeight: FontWeight.w800, letterSpacing: 2, fontSize: 13 * k)),
-          Text('You know your friends. But do you know them well enough?', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 14 * k)),
-          cake(130 * k),
-          AnimatedBuilder(animation: ac, builder: (c, _) => Transform.scale(scale: 1 + .05 * sin(ac.value * 2 * pi), child: btn('PLAY', () => go(1)))),
         ]);
       case 1:
         return center([
           card(Column(children: [
             avatar(96),
             const SizedBox(height: 8),
-            Text('Happy Birthday, Armaan!', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900)),
-            SizedBox(height: 10),
-            Text('Your Twitter/X friends each sent you one personal, funny or tricky question. Can you work out who asked what?', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, height: 1.5)),
+            const Text('Happy Birthday, Armaan!', style: TextStyle(color: gold, fontSize: 22, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 10),
+            const Text('Your Twitter/X friends each sent you one personal, funny or tricky question. Can you work out who asked what?', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, height: 1.5)),
           ])),
+          giftRow(110),
           btn('NEXT', () => go(2)),
         ]);
       case 2:
@@ -426,54 +901,14 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       case 3:
         return game();
       case 4:
-        final self = done.length - hinted.length;
-        final stars = gems >= 900 ? 3 : gems >= 600 ? 2 : 1;
-        return center([
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (var i = 0; i < 3; i++)
-              TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1), duration: Duration(milliseconds: 500 + i * 350), curve: Curves.elasticOut,
-                builder: (c, v, w) => Transform.scale(scale: v, child: w),
-                child: Icon(Icons.star_rounded, size: i == 1 ? 84.0 : 64.0, color: i < stars ? gold : Colors.white24),
-              ),
-          ]),
-          outlined('ALL DONE!', size: 40),
-          card(Column(children: [
-            const Text('Your score', style: TextStyle(color: Colors.white60)),
-            Text('💎 $gems / ${kData.length * 100}', style: const TextStyle(color: gold, fontSize: 40, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 6),
-            Text('Solved by you: $self/${kData.length}   ·   Hints used: ${hinted.length}/5', style: const TextStyle(color: Colors.white70, fontSize: 13)),
-            const SizedBox(height: 6),
-            Text(gems >= 900 ? 'Legend! You know your friends 👑' : gems >= 600 ? 'Not bad, Armaan! 😎' : 'Time to hang out more 😅', style: const TextStyle(color: Colors.white70)),
-          ])),
-          if (hinted.isEmpty)
-            card(const Text('No hints used - you knew every friend! 🏆', textAlign: TextAlign.center, style: TextStyle(color: gold, fontWeight: FontWeight.w800)))
-          else
-            card(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('💡 Questions where you took a hint', style: TextStyle(color: gold, fontSize: 16, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 10),
-              for (final i in hinted)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Q${i + 1}. ${kData[i][1]}', style: const TextStyle(height: 1.3, fontSize: 14)),
-                    const SizedBox(height: 3),
-                    Text('Asked by: ${cap(kData[i][0])}', style: const TextStyle(color: yellow, fontWeight: FontWeight.w800)),
-                  ]),
-                ),
-              const Divider(color: Colors.white24),
-              Text('📸 Screenshot this and paste it in the birthday tweet, tagging: ${hinted.map(tagOf).join(', ')}', style: const TextStyle(color: Colors.white70, height: 1.4, fontSize: 13)),
-            ])),
-          btn('🎁 SURPRISE', () { go(5); burst(); Future.delayed(const Duration(milliseconds: 800), () { if (mounted) burst(); }); }),
-          btn('PLAY AGAIN', start, sec: true),
-        ]);
+        return journey();
       default:
         return center([
           avatar(130 * k),
-          cake(150 * k),
+          giftRow(150 * k),
           outlined('HAPPY\nBIRTHDAY\nARMAAN!', size: 42 * k),
           const Text('From all your X friends 💜', style: TextStyle(color: gold, fontWeight: FontWeight.w800)),
-          btn('MORE FIREWORKS 🎆', burst, sec: true),
+          btn('MORE FIREWORKS 🎆', () { fireworks(); burst(); }, sec: true),
           btn('PLAY AGAIN', start),
         ]);
     }
@@ -485,8 +920,14 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     final r0 = keys.map((e) => e[0]).reduce(min), r1 = keys.map((e) => e[0]).reduce(max);
     final c0 = keys.map((e) => e[1]).reduce(min), c1 = keys.map((e) => e[1]).reduce(max);
     final dk = <String>{for (final q in cw.pl) if (done.contains(q.i)) ...q.keys};
-    final dkSelf = <String>{for (final q in cw.pl) if (done.contains(q.i) && !hinted.contains(q.i)) ...q.keys};
     final num = <String, int>{for (final q in cw.pl) q.keys.first: q.i + 1};
+    final hintCells = <String, String>{};
+    for (final q in cw.pl) {
+      final n = pre(q.i);
+      if (n > 0 && !done.contains(q.i)) {
+        for (var j = 0; j < n; j++) { hintCells[q.keys[j]] = kData[q.i][0][j]; }
+      }
+    }
     const sz = 44.0;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       for (var r = r0; r <= r1; r++)
@@ -498,10 +939,11 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
               if (ch == null) return const SizedBox(width: sz, height: sz);
               final ai = p.keys.indexOf(k);
               final d = dk.contains(k), a = ai >= 0;
-              final letter = d ? ch : (a && ai < cur.length ? cur[ai] : '');
-              final ho = d && !dkSelf.contains(k);
-              final colors = ho ? const [Color(0xFF9AD7FF), Color(0xFF3C9DF0)] : d ? const [Color(0xFF58E8B0), green] : a ? (wrong ? const [Color(0xFFFF9A9A), Color(0xFFE2434B)] : const [Color(0xFFFFDD55), Color(0xFFFFAE1F)]) : const [Color(0xFFFFF1E8), cream];
-              final edge = ho ? const Color(0xFF1F6FBF) : d ? greenD : a ? (wrong ? const Color(0xFF9E1F28) : const Color(0xFFD9650F)) : creamD;
+              final hl = hintCells[k];
+              final ih = hl != null && !d;
+              final letter = d ? ch : (hl ?? (a && ai < cur.length ? cur[ai] : ''));
+              final colors = ih ? const [Color(0xFF9AD7FF), blue] : d ? const [Color(0xFF58E8B0), green] : a ? (wrong ? const [Color(0xFFFF9A9A), Color(0xFFE2434B)] : const [Color(0xFFFFDD55), Color(0xFFFFAE1F)]) : const [Color(0xFFFFF1E8), cream];
+              final edge = ih ? blueD : d ? greenD : a ? (wrong ? const Color(0xFF9E1F28) : const Color(0xFFD9650F)) : creamD;
               return GestureDetector(onTap: () => tapCell(k), child: TweenAnimationBuilder<double>(
                 key: ValueKey('t$k$d'), tween: Tween(begin: d ? .6 : 1, end: 1), duration: const Duration(milliseconds: 650), curve: Curves.elasticOut,
                 builder: (c, v, w) => Transform.scale(scale: v, child: w),
@@ -514,6 +956,10 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
                   boxShadow: [BoxShadow(color: edge, offset: const Offset(0, 3))],
                 ),
                 child: Stack(children: [
+                  Positioned(
+                    left: 2, right: 2, top: 2, height: 12,
+                    child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(5), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withOpacity(.45), Colors.white.withOpacity(0)]))),
+                  ),
                   if (num[k] != null) Positioned(left: 3, top: 1, child: Text('${num[k]}', style: const TextStyle(fontSize: 9, color: ink, fontWeight: FontWeight.w800))),
                   Center(child: AnimatedSwitcher(duration: const Duration(milliseconds: 160), transitionBuilder: (w, an) => ScaleTransition(scale: an, child: w), child: Text(letter, key: ValueKey('$k$letter'), style: const TextStyle(color: ink, fontWeight: FontWeight.w900, fontSize: 24)))),
                 ]),
@@ -534,7 +980,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
         child: Container(
           height: 46, margin: EdgeInsets.fromLTRB(2.5, dn ? 6 : 3, 2.5, dn ? 3 : 6), alignment: Alignment.center,
           decoration: BoxDecoration(
-            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: dn ? const [Color(0xFFA06BFF), Color(0xFF8445EE)] : const [Color(0xFF8445EE), keyC]),
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: dn ? const [Color(0xFFA06BFF), Color(0xFF8445EE)] : const [Color(0xFF9A5CFF), Color(0xFF8445EE), keyC], stops: dn ? null : const [0, .45, 1]),
             borderRadius: BorderRadius.circular(9), boxShadow: [BoxShadow(color: keyD, offset: Offset(0, dn ? 1 : 4))],
           ),
           child: k == '⌫' ? const Icon(Icons.backspace_rounded, color: yellow, size: 22) : Text(k, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 21)),
@@ -548,6 +994,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
     final p = cw.pl.firstWhere((q) => q.i == idx);
     const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM⌫'];
     final top = MediaQuery.of(context).padding.top, bot = MediaQuery.of(context).padding.bottom;
+    final locked = challengeIdx >= 0;
     return Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: Column(children: [
       Container(
         padding: EdgeInsets.fromLTRB(14, top + 8, 14, 12),
@@ -568,9 +1015,10 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
           ClipRRect(borderRadius: BorderRadius.circular(6), child: LinearProgressIndicator(value: done.length / kData.length, minHeight: 8, color: gold, backgroundColor: Colors.black26)),
         ]),
       ),
+      SizedBox(width: double.infinity, height: 26, child: CustomPaint(painter: BuntingPainter())),
       Expanded(
         child: Container(
-          margin: const EdgeInsets.fromLTRB(10, 12, 10, 0),
+          margin: const EdgeInsets.fromLTRB(10, 0, 10, 0),
           decoration: BoxDecoration(color: Colors.black.withOpacity(.18), borderRadius: const BorderRadius.vertical(top: Radius.circular(18)), border: Border.all(color: const Color(0xFF6F8CFF).withOpacity(.5))),
           child: Stack(children: [Center(
             child: TweenAnimationBuilder<double>(
@@ -590,7 +1038,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
             child: Container(
               width: 32, margin: const EdgeInsets.symmetric(horizontal: 3), alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: i == idx ? yellow : hinted.contains(i) ? const Color(0xFF3C9DF0) : done.contains(i) ? green : violet, shape: BoxShape.circle,
+                color: i == idx ? yellow : done.contains(i) ? green : i == challengeIdx ? const Color(0xFFFF8A3D) : pre(i) > 0 ? blue : violet, shape: BoxShape.circle,
                 border: Border.all(color: Colors.white.withOpacity(.6), width: 1.5),
               ),
               child: Text('${i + 1}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13, color: i == idx ? ink : Colors.white)),
@@ -600,7 +1048,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
       ),
       Container(
         color: const Color(0xFF2A1F94), padding: const EdgeInsets.only(bottom: 10),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [AnimatedBuilder(animation: ac, builder: (c, _) => Transform.scale(scale: hintsLeft > 0 ? 1 + .03 * sin(ac.value * 2 * pi) : 1, child: btn('💡 HINT · $hintsLeft left', hint, sec: true)))]),
+        child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [AnimatedBuilder(animation: ac, builder: (c, _) => Transform.scale(scale: hintsLeft > 0 && !locked ? 1 + .03 * sin(ac.value * 2 * pi) : 1, child: btn(locked ? '🔒 ANSWER Q${challengeIdx + 1}' : '💡 HINT · $hintsLeft left', hint, sec: true)))]),
       ),
       Container(
         color: violet, padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
@@ -626,6 +1074,7 @@ class _HomeState extends State<Home> with TickerProviderStateMixin {
   Widget build(BuildContext context) => Scaffold(
         body: Stack(children: [
           Container(decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4B3AB8), Color(0xFF22135E)]))),
+          IgnorePointer(child: Container(decoration: BoxDecoration(gradient: RadialGradient(radius: 1.15, colors: [Colors.transparent, Colors.black.withOpacity(.28)])))),
           if (s == 0 || s == 5) IgnorePointer(child: CustomPaint(painter: RaysPainter(bc), size: Size.infinite)),
           if (s != 3) IgnorePointer(child: CustomPaint(painter: BalloonPainter(bc), size: Size.infinite)),
           AnimatedSwitcher(
